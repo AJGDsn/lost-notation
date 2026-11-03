@@ -22,7 +22,7 @@ from lost_notation.desk import (
     _ascii_address, Item, add_lead_by_hand, add_requested_site, adopt_earlier_decisions, copy_status, copy_targets, decide, download_copies, inbox, lead, leads,
     queue_copies, save_settings, saved_texts, set_aside, stage_counts, update_lead, write_vault_note,
 )
-from lost_notation.desk_ui import _site_copy_buttons, review_page, search_page, settled_page
+from lost_notation.desk_ui import _site_copy_buttons, review_list_page, review_page, search_page, settled_page
 from lost_notation.handover import (
     mark_requests_done, open_requests, read_imports, read_requests, scriptorium_page, scriptorium_status, sync_notes, update_notes,
 )
@@ -992,6 +992,24 @@ def test_a_page_is_read_in_its_declared_encoding_even_with_characters_the_strict
     assert "Стенография" in decode_page(stray)  # one byte the encoding lacks no longer turns the whole page into Windows Latin
     assert "Taquigrafía" in decode_page('<meta charset="utf-8"><p>Taquigrafía</p>'.encode("cp1252"))  # a page wrongly saying UTF-8 is still read as Windows Latin
     assert "Taquigrafía" in decode_page('<meta charset="no-such-thing"><p>Taquigrafía</p>'.encode("cp1252"))
+
+def test_a_pre_read_note_is_shown_beside_its_item_and_decides_nothing(tmp_path: Path):
+    store = Store(tmp_path / "data")
+    store.record_discovery_run("wikimedia-commons", {"srsearch": "invented script"}, b'{"query":{"search":[{"pageid":7,"title":"File:Invented script chart.png"}]}}', 1)
+    item = inbox(store, tmp_path / "none.txt")[0]
+    assert item.pre_read == {} and "Pre-read" not in review_page([item], item, "", {}, {})  # no file, no notes
+    note = {"verdict": "shows an invented notation", "languages": "English", "what_it_is": "A chart of a <hand-made> alphabet.", "why": "It shows 26 signs.", "by": "a test"}
+    (store.root / "pre_read.json").write_text(json.dumps({item.key: note, "url:elsewhere.test": "not a note"}), encoding="utf-8")
+    item = inbox(store, tmp_path / "none.txt")[0]; card = review_page([item], item, "", {}, {})
+    assert "Pre-read: shows an invented notation</strong> · English" in card and "A chart of a &lt;hand-made&gt; alphabet. It shows 26 signs." in card and "A suggestion from a test; the decision is yours." in card
+    assert "Pre-read: shows an invented notation</em> A chart of a &lt;hand-made&gt; alphabet." in review_list_page([item], "", {})
+    assert decisions_made(store) == 0  # a note decides nothing
+    (store.root / "pre_read.json").write_text("not JSON", encoding="utf-8")
+    assert inbox(store, tmp_path / "none.txt")[0].pre_read == {}
+
+def decisions_made(store: Store) -> int:
+    with store.connect() as con:
+        return con.execute("SELECT count(*) FROM triage").fetchone()[0]
 
 def test_a_commons_file_named_outside_ascii_is_saved_and_keeps_its_address(tmp_path: Path):
     store = Store(tmp_path / "data"); asked = []

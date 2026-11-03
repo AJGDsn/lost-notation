@@ -280,6 +280,16 @@ def evidence_html(item: Item) -> str:
     return f"<div class='actions'>{link(item.url, 'Open the page', 'button quiet')}</div><p class='muted'>{escape(item.url)}</p>"
 
 
+def pre_read_html(item: Item) -> str:
+    note = item.pre_read
+    if not note.get("verdict"):
+        return ""
+    languages = f" · {note['languages']}" if note.get("languages") else ""
+    said = " ".join(str(note.get(part) or "") for part in ("what_it_is", "why")).strip()
+    return (f"<p class='notice'><strong>Pre-read: {escape(str(note['verdict']))}</strong>{escape(str(languages))}<br>{escape(said)}"
+            f"<br><small>A suggestion from {escape(str(note.get('by') or 'a reading done ahead of time'))}; the decision is yours.</small></p>")
+
+
 def review_page(items: list[Item], current: Optional[Item], active: str, counts: dict[str, int], settled: dict[str, int], message: str = "") -> str:
     shown = filtered(items, active)
     position = shown.index(current) + 1 if current in shown else 1
@@ -292,7 +302,7 @@ def review_page(items: list[Item], current: Optional[Item], active: str, counts:
         later_note = "<p class='notice'>You set this aside earlier.</p>" if current.later else ""
         card = f"""<article class='card'><div class='muted'>{position:,} of {len(shown):,} in this view</div>
         <span class='kind'>{escape(KIND_NAMES.get(current.kind, current.kind))}</span><small>{escape(current.source)}</small>
-        <h2 style='margin-top:.4rem;word-break:break-word'>{escape(current.title)}</h2>{later_note}{evidence_html(current)}
+        <h2 style='margin-top:.4rem;word-break:break-word'>{escape(current.title)}</h2>{later_note}{pre_read_html(current)}{evidence_html(current)}
         <form method='post' action='/review/decide'><input type='hidden' name='key' value='{escape(current.key, quote=True)}'><input type='hidden' name='filter' value='{escape(active)}'>
         <label class='field'>Note (optional; kept with the lead)<textarea name='notes' placeholder='Why it matters, what to check next…'></textarea></label>
         <div class='decide'><button name='decision' value='lead'>Keep as a lead<kbd>K</kbd></button><button class='gold' name='decision' value='trace' title='Relevant, but too little is archived to use: kept in its own list with your note'>Too little survives<kbd>T</kbd></button><button class='bad' name='decision' value='rejected'>Not relevant<kbd>X</kbd></button><button class='quiet' name='decision' value='later'>Decide later<kbd>L</kbd></button></div></form></article>"""
@@ -318,8 +328,9 @@ def review_list_page(items: list[Item], active: str, counts: dict[str, int], mes
             summary = item.url
             opener = link(item.url, "open")
         thumb = f"<img loading='lazy' src='{escape(commons_thumbnail(item.title, 120), quote=True)}' alt='' style='max-width:90px;max-height:70px;float:right;margin-left:.5rem'>" if item.kind == "file" else ""
+        pre_read = f"<br><small><em>Pre-read: {escape(str(item.pre_read['verdict']))}</em> {escape(str(item.pre_read.get('what_it_is') or ''))}</small>" if item.pre_read.get("verdict") else ""
         rows.append(f"<tr><td><input type='checkbox' name='key' value='{escape(item.key, quote=True)}' aria-label='Select'></td><td><span class='kind'>{escape(KIND_NAMES.get(item.kind, item.kind))}</span></td>"
-                    f"<td>{thumb}<strong style='word-break:break-word'>{escape(item.title)}</strong><br><small style='word-break:break-word'>{escape(summary)}</small><br><small>{opener}</small></td></tr>")
+                    f"<td>{thumb}<strong style='word-break:break-word'>{escape(item.title)}</strong><br><small style='word-break:break-word'>{escape(summary)}</small>{pre_read}<br><small>{opener}</small></td></tr>")
     more = f"<p class='muted'>Showing the first {limit:,}; decide these and the rest will follow.</p>" if len(filtered(items, active)) > limit else ""
     body = f"""<div class='eyebrow'>Stage 2 of 4 · list view</div><h1>Review in bulk</h1>
     <p class='lede'>Tick several and decide them together. <a href='/review{f'?filter={active}' if active else ''}'>Back to one at a time</a>.</p>{_filters(items, active, '/review/list')}

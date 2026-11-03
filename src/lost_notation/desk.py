@@ -45,6 +45,8 @@ STAGES = {"holding", "collection", "done"}
 FRONT_PAGES = {"front page", "index.htm", "index.html"}
 MAX_COPY_BYTES = 60 * 1024 * 1024
 SETTINGS_FILE = "desk-settings.json"
+# Suggestions written ahead of Review, one per item key: shown beside the item, never acted on.
+PRE_READ_FILE = "pre_read.json"
 
 
 @dataclass
@@ -59,6 +61,7 @@ class Item:
     details: dict = field(default_factory=dict)
     weight: int = 0
     later: bool = False
+    pre_read: dict = field(default_factory=dict)
 
 
 def viewer_url(archive_url: str) -> str:
@@ -118,9 +121,22 @@ def inbox(store: Store, hidden_file: Path = HIDDEN_SITES_FILE) -> list[Item]:
             continue
         item.later = bool(entry["checked"]) or decided.get(item.key) == "later"
         items.append(item)
+    notes = pre_read_notes(store.root)
+    for item in items:
+        item.pre_read = notes.get(item.key) or {}
     order = list(FILTERS)
     items.sort(key=lambda item: (item.later, order.index(item.kind), -item.weight))
     return items
+
+
+def pre_read_notes(data_dir: Path) -> dict:
+    """Notes on Review items written by a reading done ahead of time (Claude's, run by hand), keyed like the triage table:
+    {"verdict", "languages", "what_it_is", "why", "by", "date"}. A missing or unreadable file means no notes."""
+    try:
+        notes = json.loads((data_dir / PRE_READ_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {key: note for key, note in notes.items() if isinstance(note, dict)} if isinstance(notes, dict) else {}
 
 
 def decide(store: Store, item: Item, decision: str, notes: str = "") -> None:
