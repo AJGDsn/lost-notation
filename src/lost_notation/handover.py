@@ -94,17 +94,21 @@ def open_requests(data_dir: Path) -> list[dict[str, str]]:
     return list({request["address"]: request for request in read_requests(data_dir) if not request["done"]}.values())
 
 
-def read_imports(data_dir: Path) -> dict[str, dict[str, str]]:
-    """What Scriptorium says it has taken, by lead. A later line for a lead replaces an earlier one."""
+def read_imports(data_dir: Path) -> dict[str, dict]:
+    """What Scriptorium says it has taken, by lead. A later line for a lead replaces an earlier one, except that
+    lines taking the same copy (the same ``complete``) onto different shelves are one import: all its shelves are kept."""
     try:
         text = _read(data_dir / IMPORTED_FILE)
     except OSError:
         return {}
-    taken: dict[str, dict[str, str]] = {}
+    taken: dict[str, dict] = {}
     for line in text.splitlines():
         fields = [field.strip() for field in line.split("\t")]
         if len(fields) >= 3 and fields[0]:
-            taken[fields[0]] = {"date": fields[1], "complete": fields[2], "shelf": fields[3] if len(fields) > 3 else ""}
+            shelf = fields[3] if len(fields) > 3 else ""
+            earlier = taken.get(fields[0])
+            shelves = earlier["shelves"] if earlier and earlier["complete"] == fields[2] else []
+            taken[fields[0]] = {"date": fields[1], "complete": fields[2], "shelf": shelf, "shelves": [*[s for s in shelves if s != shelf], *([shelf] if shelf else [])]}
     return taken
 
 
@@ -155,7 +159,7 @@ def scriptorium_page(key: str, shelf: str) -> str:
 def write_note(store: Store, data_dir: Path, key: str) -> Path:
     taken = scriptorium_status(data_dir, key)
     if taken:
-        taken["page"] = scriptorium_page(key, taken["shelf"])
+        taken["pages"] = [(shelf, scriptorium_page(key, shelf)) for shelf in taken["shelves"]]
     return write_vault_note(store, key, Path(load_settings(data_dir)["vault"]), _copy_of(data_dir, key), taken)
 
 

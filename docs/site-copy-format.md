@@ -80,7 +80,7 @@ Append one tab-separated line per import to `<data folder>\imported.txt`, creati
 site:geocities.com/example	2026-01-15	2026-01-15T09:30:00.000000+00:00	Websites/example
 ```
 
-The fields are the lead key, the date, the `complete` value that was imported, and where it was shelved. Only ever append; the last line for a lead is the current one. A refresh that brings in nothing new need add no line.
+The fields are the lead key, the date, the `complete` value that was imported, and where it was shelved. Only ever append; the last line for a lead is the current one, except that lines with the same `complete` value are one import onto several shelves, and the note names them all. A refresh that brings in nothing new need add no line.
 
 This program never writes to the file. It reads it to say on the lead's vault note, and on the Collection page, what was taken, and it flags a copy whose `complete` no longer matches. A lead with no line is not taken to be untaken: it just says nothing.
 

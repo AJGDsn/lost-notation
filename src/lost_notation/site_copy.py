@@ -100,7 +100,11 @@ def _safe_name(part: str) -> str:
     part = UNSAFE_NAME.sub("_", part).rstrip(". ") or "_"
     if part.split(".", 1)[0].lower() in RESERVED_NAMES:
         part = "_" + part
-    return part[:120]
+    if len(part) > 120:  # shortened, keeping its suffix and a mark of the whole name, so two long names stay apart
+        _, dot, suffix = part.rpartition(".")
+        suffix = dot + suffix if dot and len(suffix) <= 8 else ""
+        part = part[:120 - len(suffix) - 9] + "_" + hashlib.sha1(part.encode("utf-8")).hexdigest()[:8] + suffix
+    return part
 
 
 def local_path(url: str, site: str) -> Optional[str]:

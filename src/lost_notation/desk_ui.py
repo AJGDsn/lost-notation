@@ -354,7 +354,7 @@ def _lead_summary(row, limit: int = 900) -> str:
         return (f"<p class='meta'>{details.get('pages', 0):,} archived pages · captured {escape(str(details.get('years', '')))} · "
                 f"{link(row['url'], 'front page')} · {link(str(details.get('listing', '')), 'everything archived')}</p><div class='excerpt'>{escape(row['evidence'])}</div>")
     if row["kind"] == "file":
-        return f"<img class='thumb' loading='lazy' style='max-height:180px' src='{escape(commons_thumbnail(row['title'], 300), quote=True)}' alt=''>"
+        return f"<img class='thumb' loading='lazy' style='max-height:180px' src='{escape(commons_thumbnail(row['title'], 330), quote=True)}' alt=''>"
     if row["kind"] == "catalogue":
         return "<p class='meta'>Catalogue or library record: needs a visit or request; never downloaded automatically.</p>"
     return ""

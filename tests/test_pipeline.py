@@ -546,7 +546,7 @@ def test_review_inbox_gathers_every_source_and_decisions_move_finds_on(tmp_path:
     items = inbox(store, tmp_path / "none.txt")
     assert [item.kind for item in items] == ["passage", "site", "file"]
     assert items[1].key == "site:a.test/taquigra" and items[1].details["pages"] == 2 and items[1].details["years"] == "2001–2002"
-    assert "Special:FilePath/%E9%80%9F%E8%AE%B0.png?width=480" in review_page(items, items[2], "", {}, {})
+    assert "Special:FilePath/%E9%80%9F%E8%AE%B0.png?width=500" in review_page(items, items[2], "", {}, {})  # one of Wikimedia's standard widths
     decide(store, items[0], "lead", "Strong first-person claim"); decide(store, items[1], "rejected"); decide(store, items[2], "later")
     assert [(item.kind, item.later) for item in inbox(store, tmp_path / "none.txt")] == [("file", True)]
     assert store.passage_review_counts()["promising"] == 1
@@ -899,7 +899,7 @@ def test_notes_say_what_scriptorium_took_and_when_the_copy_has_changed(tmp_path:
     note = Path(lead(store, item.key)["vault_note"]); stamp = load_manifest(folder)["complete"]
     assert "scriptorium" not in note.read_text(encoding="utf-8").lower()
     imported.write_text(f"site:geocities.com/other\t2026-10-01\tx\tWebsites/other\nnot a line\n{item.key}\t2026-10-01\t2020-01-01T00:00:00\tWebsites/old\n{item.key}\t2026-10-30\t{stamp}\tWebsites/some shelf\n", encoding="utf-8")
-    assert read_imports(data)[item.key] == {"date": "2026-10-30", "complete": stamp, "shelf": "Websites/some shelf"} and len(read_imports(data)) == 2
+    assert read_imports(data)[item.key] == {"date": "2026-10-30", "complete": stamp, "shelf": "Websites/some shelf", "shelves": ["Websites/some shelf"]} and len(read_imports(data)) == 2
     assert sync_notes(store, data, seen) == ""; body = note.read_text(encoding="utf-8")
     assert 'scriptorium: "taken 2026-10-30"' in body and "- In Scriptorium: taken 2026-10-30, shelved in Websites/some shelf.\n" in body
     # The copy changes: finishing it again gives a new "complete", and the note flags it straight away.
@@ -912,6 +912,37 @@ def test_notes_say_what_scriptorium_took_and_when_the_copy_has_changed(tmp_path:
     assert sync_notes(store, data, seen) == ""; body = note.read_text(encoding="utf-8")
     assert 'scriptorium: "taken 2026-10-31"' in body and "changed since" not in body
     assert not list(data.glob("imported*.tmp")) and imported.read_text(encoding="utf-8").count("\n") == 5  # never written by this program
+
+def test_one_copy_taken_onto_two_shelves_names_both(tmp_path: Path):
+    data = tmp_path / "data"; store = Store(data); item = kept_site(store, tmp_path)
+    save_settings(data, {"vault": str(tmp_path / "vault")}); folder = copy_folder(data, "geocities.com/taquigra"); finish_copy(store, item, folder, taquigra_archive())
+    stamp = load_manifest(folder)["complete"]
+    (data / "imported.txt").write_text(f"{item.key}\t2026-10-01\tolder\tWebsites/Old\n{item.key}\t2026-10-30\t{stamp}\tWebsites/English\n{item.key}\t2026-10-30\t{stamp}\tWebsites/German\n", encoding="utf-8")
+    assert read_imports(data)[item.key]["shelves"] == ["Websites/English", "Websites/German"]  # the older copy's shelf is not this import's
+    assert update_notes(store, data, [item.key])
+    assert "- In Scriptorium: taken 2026-10-30, shelved in Websites/English and Websites/German.\n" in Path(lead(store, item.key)["vault_note"]).read_text(encoding="utf-8")
+
+def test_two_long_file_names_that_differ_only_at_the_end_stay_apart():
+    stem = "a-very-long-descriptive-name-" * 5
+    first, second = local_path(f"http://example.test/{stem}one.pdf", "example.test"), local_path(f"http://example.test/{stem}two.pdf", "example.test")
+    assert first != second and first.endswith(".pdf") and len(first) == 120 and local_path("http://example.test/short.pdf", "example.test") == "short.pdf"
+
+def test_a_page_read_again_is_noted_once_with_its_newer_text(tmp_path: Path):
+    store = Store(tmp_path / "data"); key = "url:example.test/page"
+    add_lead_by_hand(store, "https://example.test/page", "A page"); update_lead(store, key, stage="collection"); queue_copies(store, key)
+    download_copies(store, [key], opener=lambda request, timeout: FakeBody(b"<p>First reading</p>"), sleeper=lambda seconds: None)
+    with store.connect() as con:
+        candidate = con.execute("SELECT candidate_id FROM triage_copies WHERE item_key=?", (key,)).fetchone()[0]
+    store.add_text(candidate, "Second reading")
+    assert [text["text"] for text in saved_texts(store, key)] == ["Second reading"]
+
+def test_a_copy_the_server_asks_to_wait_for_stays_waiting(tmp_path: Path):
+    store = Store(tmp_path / "data"); key = "url:example.test/busy"
+    add_lead_by_hand(store, "https://example.test/busy", "Busy"); update_lead(store, key, stage="collection"); queue_copies(store, key)
+    def busy(request, timeout):
+        raise HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+    assert download_copies(store, [key], opener=busy, sleeper=lambda seconds: None) == (0, 0)
+    assert copy_status(store, key)["pending"] == 1 and copy_status(store, key)["failed"] == 0
 
 def test_a_note_links_to_scriptoriums_page_only_on_an_exact_match(tmp_path: Path, monkeypatch):
     data = tmp_path / "data"; store = Store(data); item = kept_site(store, tmp_path); site = item.key.split(":", 1)[1]; shelf = "Websites/Una página – Sitio (x)"; roaming = tmp_path / "roaming"

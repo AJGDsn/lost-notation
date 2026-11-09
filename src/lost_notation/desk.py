@@ -24,7 +24,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-from .discovery import address_key, user_agent
+from .discovery import BACK_OFF_CODES, address_key, user_agent
 from .pipeline import extract
 from .review_ui import ARCHIVE_SOURCE, HIDDEN_SITES_FILE, discovery_rows, group_by_site, page_name
 from .store import Store, now
@@ -74,7 +74,8 @@ def commons_file_name(title: str) -> str:
     return title.split(":", 1)[-1]
 
 
-def commons_thumbnail(title: str, width: int = 480) -> str:
+# Wikimedia serves thumbnails promptly only at its standard widths (https://w.wiki/GHai) and throttles others.
+def commons_thumbnail(title: str, width: int = 500) -> str:
     return f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(commons_file_name(title).replace(' ', '_'))}?width={width}"
 
 
@@ -337,11 +338,11 @@ def download_copies(
                                        blob_sha256=store.put_blob(body), final_url=response.url, error=None)
                 saved += 1
         except Exception as exc:  # the failure is recorded so it can be retried
+            if isinstance(exc, HTTPError) and exc.code in BACK_OFF_CODES:
+                break  # asked to slow down: nothing is wrong with this one, so it waits for the next run
             store.record_retrieval(int(row["id"]), status_code=getattr(exc, "code", None), content_type=None, blob_sha256=None, final_url=None,
                                    error=f"{type(exc).__name__}: {exc}")
             failed += 1
-            if isinstance(exc, HTTPError) and exc.code == 429:
-                break
     extract(store)
     return saved, failed
 
@@ -371,7 +372,8 @@ def saved_texts(store: Store, key: str) -> list[dict[str, str]]:
             rows = con.execute(
                 """SELECT c.title_hint AS title,COALESCE(c.original_url,c.url) AS original_url,c.url,a.blob_sha256
                    FROM triage_copies t JOIN candidates c ON c.id=t.candidate_id
-                   JOIN artefacts a ON a.candidate_id=c.id AND a.kind='extracted_text' WHERE t.item_key=? ORDER BY c.id""", (key,)
+                   JOIN artefacts a ON a.id=(SELECT MAX(id) FROM artefacts WHERE candidate_id=c.id AND kind='extracted_text')
+                   WHERE t.item_key=? ORDER BY c.id""", (key,)
             ).fetchall()
     texts = []
     for row in rows:
@@ -468,9 +470,10 @@ def write_vault_note(store: Store, key: str, vault: Path, own_copy: Optional[Pat
     elif row["url"]:
         where.append(f"- Address: {row['url']}")
     if row["kind"] == "file":
-        where.append(f"- Preview: ![]({commons_thumbnail(row['title'], 800)})")
+        where.append(f"- Preview: ![]({commons_thumbnail(row['title'], 960)})")
     if taken:
-        shelf = f"[{taken['shelf']}]({taken['page']})" if taken.get("page") else taken["shelf"]
+        pages = taken.get("pages") or [(name, "") for name in taken.get("shelves") or ([taken["shelf"]] if taken.get("shelf") else [])]
+        shelf = " and ".join(f"[{name}]({page})" if page else name for name, page in pages)
         where.append(f"- In Scriptorium: taken {taken['date']}" + (f", shelved in {shelf}" if shelf else "") + ("; this copy has changed since." if taken["changed"] else "."))
 
     evidence = ""
