@@ -3,6 +3,7 @@ from pathlib import Path
 from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import sqlite3
+import sys
 import threading
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -945,11 +946,13 @@ def test_a_copy_the_server_asks_to_wait_for_stays_waiting(tmp_path: Path):
     assert copy_status(store, key)["pending"] == 1 and copy_status(store, key)["failed"] == 0
 
 def test_a_note_links_to_scriptoriums_page_only_on_an_exact_match(tmp_path: Path, monkeypatch):
-    data = tmp_path / "data"; store = Store(data); item = kept_site(store, tmp_path); site = item.key.split(":", 1)[1]; shelf = "Websites/Una página – Sitio (x)"; roaming = tmp_path / "roaming"
+    data = tmp_path / "data"; store = Store(data); item = kept_site(store, tmp_path); site = item.key.split(":", 1)[1]; shelf = "Websites/Una página – Sitio (x)"
+    # Obsidian keeps its list of vaults in a different place on a Mac; either way, never this computer's own.
+    roaming = tmp_path / "Library" / "Application Support" if sys.platform == "darwin" else tmp_path / "roaming"
     first, second, fiction = tmp_path / "Vault", tmp_path / "Second Vault", tmp_path / "Fiction"
     def add_page(vault, address=site):
         (vault / shelf).mkdir(parents=True); (vault / shelf / "Una página – Sitio (x).md").write_text(f'---\ntitle: "x"\naddress: "{address}"\n---\n\n# x\n', encoding="utf-8")
-    monkeypatch.setenv("APPDATA", str(roaming))
+    monkeypatch.setenv("APPDATA", str(roaming)); monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     assert scriptorium_page(item.key, shelf) == ""  # Obsidian has no list of vaults here
     (roaming / "obsidian").mkdir(parents=True); (roaming / "obsidian" / "obsidian.json").write_text(json.dumps({"vaults": {str(index): {"path": str(vault)} for index, vault in enumerate((first, second, fiction))}}), encoding="utf-8")
     assert scriptorium_page(item.key, shelf) == ""  # not generated yet
