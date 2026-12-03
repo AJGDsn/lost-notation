@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from typing import Optional
 from urllib.parse import quote
 
@@ -129,7 +130,9 @@ def scriptorium_status(data_dir: Path, key: str, imports: Optional[dict[str, dic
 def _obsidian_vaults() -> list[Path]:
     """The vaults Obsidian knows of on this computer."""
     try:
-        listed = json.loads((Path(os.environ["APPDATA"]) / "obsidian" / "obsidian.json").read_text(encoding="utf-8"))["vaults"]
+        settings = (Path.home() / "Library" / "Application Support" if sys.platform == "darwin"
+                    else Path(os.environ["APPDATA"]))
+        listed = json.loads((settings / "obsidian" / "obsidian.json").read_text(encoding="utf-8"))["vaults"]
         return [Path(vault["path"]) for vault in listed.values()]
     except (AttributeError, KeyError, OSError, TypeError, ValueError):
         return []

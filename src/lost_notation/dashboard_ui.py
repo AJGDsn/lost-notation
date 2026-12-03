@@ -13,6 +13,8 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import subprocess
+import sys
 import threading
 import time
 from typing import Optional
@@ -408,6 +410,8 @@ def handler_for(store: Store, data_dir: Path, project_root: Path, jobs: JobManag
                     if folder is None or not folder.exists(): self.redirect("/collection", "There is no copy to open yet."); return
                     if hasattr(os, "startfile") and ipaddress.ip_address(self.client_address[0]).is_loopback:
                         os.startfile(folder); self.redirect("/collection", "Opened the folder in File Explorer."); return
+                    if sys.platform == "darwin" and ipaddress.ip_address(self.client_address[0]).is_loopback:
+                        subprocess.Popen(["open", str(folder)]); self.redirect("/collection", "Opened the folder in the Finder."); return
                     self.redirect("/collection", f"The copy is on the PC, in {folder}"); return
                 stages = {"done": ("done", "Marked finished."), "back": ("holding", "Moved back to Leads."), "reopen": ("collection", "Reopened.")}
                 if action in stages:
