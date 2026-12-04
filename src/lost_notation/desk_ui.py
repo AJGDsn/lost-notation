@@ -8,6 +8,7 @@ from urllib.parse import quote, quote_plus
 
 from .desk import FILTERS, KIND_NAMES, Item, commons_thumbnail
 from .queries import CONCEPT_TIERS, FIRST_PERSON
+from .site_copy import MAX_FILES
 from .search_plan import LANGUAGE_NAMES, SEARCH_SOURCES, brave_available, languages_covered
 from .workbench_ui import REGIONAL_ENGINES
 
@@ -472,8 +473,8 @@ def _site_copy_line(copy: dict) -> str:
         extra.append(f"{progress['found_elsewhere']:,} found outside the site's own captures")
     if progress.get("missing"):
         extra.append(f"{progress['missing']:,} pictures not found anywhere (listed in the copy)")
-    if progress["left_out"]:
-        extra.append(f"{progress['left_out']:,} more left out (a very large site)")
+    if progress["left_out"]:  # a copy from when a very large site was cut short; saving it again fetches the rest
+        extra.append(f"<span class='todo'>{progress['left_out']:,} more left out (a very large site)</span>")
     if not progress["waiting"] and not progress["failed"] and not progress.get("searched"):
         extra.append("<span class='todo'>missing pictures not looked for yet</span>")
     if copy.get("taken"):
@@ -490,6 +491,10 @@ def _site_copy_buttons(copy: dict, disabled: str) -> str:
     folder = "<button class='quiet' name='action' value='open'>Open the folder</button>" if progress else ""
     if not progress:
         label = "Save a complete copy"
+    elif progress["left_out"]:  # a copy from when a very large site was cut short and still called complete
+        label = f"Save the {progress['left_out']:,} files that were left out"
+    elif progress["waiting"] > MAX_FILES:  # a very large site, saved this many files at a time
+        label = f"Save the next {MAX_FILES:,} files ({progress['waiting'] + progress['failed']:,} left)"
     elif progress["waiting"]:
         label = f"Finish the copy ({progress['waiting'] + progress['failed']:,} files left)"
     elif progress["failed"]:

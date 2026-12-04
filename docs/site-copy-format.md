@@ -8,6 +8,7 @@ A copy is ready when `_copy.json` has a `complete` timestamp. It is written last
 
 - `complete` is removed before anything in the folder changes and written again when the work is done, so a copy without it is either unfinished or being changed.
 - A new `complete` value means the copy has changed since it was last taken. Running a finished copy again with nothing to do leaves it alone.
+- A site of more than 3,000 files is saved 3,000 at a time. `files` lists every file from the start, those still to come as `state: "waiting"`, and `complete` is written only when none are left.
 - `complete` does not mean every file was saved: files the archive could not supply stay as `state: "failed"`. Take only files with `state: "saved"`.
 
 ## `_copy.json`
@@ -37,7 +38,7 @@ Each entry in `files`:
 | `as` | Optional. For a file from the mirror, the address it stands in for. |
 | `stripped` | Optional. `true` for a page from the mirror whose additions were removed (see below). |
 
-The other fields (`searched`, `left_out`, and `older` and `error` on a file) are for this program's own use and may change.
+The other fields (`searched`, and `older` and `error` on a file) are for this program's own use and may change. `left_out` is found only in a copy made when a very large site was cut short at 3,000 files and still marked complete; saving that copy again fetches the rest and removes the field.
 
 ## `_lead.json`
 

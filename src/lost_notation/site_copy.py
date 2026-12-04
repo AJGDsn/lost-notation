@@ -549,7 +549,7 @@ def copy_site(
     folder.mkdir(parents=True, exist_ok=True)
     cdx = cdx or InternetArchiveCdx(opener=opener, sleeper=sleeper)
     manifest = load_manifest(folder)
-    if not manifest.get("files"):
+    if not manifest.get("files") or manifest.get("left_out"):  # "left_out": a copy from when a very large site was cut short and still called complete
         if progress:
             progress(f"Listing everything archived for {site}")
         try:
@@ -558,16 +558,22 @@ def copy_site(
             return f"Could not list what the archive holds for {site} ({type(exc).__name__}: {exc}). Try again later."
         if not found:
             return f"The Wayback Machine holds no copied files for {site}."
-        manifest = {"site": site, "lead": key, "listed": now(), "left_out": max(0, len(found) - max_files), "files": found[:max_files]}
+        held = manifest.get("files") or []; paths = {entry["path"] for entry in held}
+        manifest = {"site": site, "lead": key, "listed": now(), **manifest, "files": [*held, *(entry for entry in found if entry["path"] not in paths)]}
+        if manifest.pop("left_out", None):
+            manifest.pop("searched", None)  # the files that were left out may show pictures of their own
     write_lead_file(store, key, folder)
     steps = dict(opener=opener, sleeper=sleeper, delay_seconds=delay_seconds, progress=progress)
     todo = [entry for entry in manifest["files"] if entry["state"] != "saved" or not (folder / entry["path"]).exists()]
-    saved, stopped = 0, ""
+    todo.sort(key=lambda entry: entry["state"] == "failed")  # so files that keep failing never hold back the ones not tried yet
+    later = max(0, len(todo) - max_files)  # a very large site is saved this many files at a time, and is complete only when none are left
+    saved, stopped, more_to_come = 0, "", False
     if todo or not manifest.get("searched") or not manifest.get("complete"):
         finished_earlier = manifest.pop("complete", None)
         _save_manifest(folder, manifest)  # so nothing takes the folder for finished while it is changing
-        saved, stopped = _download(store, key, source, folder, manifest, todo, site, **steps)
-        if not stopped and not manifest.get("searched"):
+        saved, stopped = _download(store, key, source, folder, manifest, todo[:max_files], site, **steps)
+        more_to_come = bool(later) and not stopped
+        if not stopped and not more_to_come and not manifest.get("searched"):
             if progress:
                 progress(f"Looking for pictures missing from {site}")
             try:
@@ -581,7 +587,7 @@ def copy_site(
             progress(f"Linking the pages of {site} together")
         rewrite_copy(folder, site, manifest)
         extract(store)
-        if not stopped and manifest.get("searched"):
+        if not stopped and not more_to_come and manifest.get("searched"):
             aliases = find_aliases(folder, site, manifest)
             if aliases:
                 manifest["aliases"] = aliases
@@ -594,7 +600,9 @@ def copy_site(
         said += f"; {status['failed']:,} could not be saved"
     if status.get("missing"):
         said += f"; {status['missing']:,} pictures the pages show were not found anywhere"
-    if not stopped and not manifest.get("searched"):
+    if more_to_come:
+        said += f". {later:,} files are still to come: a very large site is saved {max_files:,} files at a time, and is not complete until none are left"
+    elif not stopped and not manifest.get("searched"):
         said += "; the archive could not be asked about missing pictures, so look for them again later"
     if stopped:
         said += f". Stopped because {stopped}; save the complete copy again later to finish it"
